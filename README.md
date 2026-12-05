@@ -1,6 +1,6 @@
-# 🥒🏓 Pickleplan — Pickleboiz Trip HQ
+# 🥒🏓 Pickleplan — Pickleboyz Men's Retreat 2027ish
 
-A tiny static site for the Pickleboiz to vote on trip weekends (and later locations and houses).
+A tiny static site for the Pickleboyz to vote on trip weekends (and later locations and houses).
 It's hosted free on GitHub Pages. Votes are saved in a Google Sheet through a small Google Apps Script.
 
 ```
