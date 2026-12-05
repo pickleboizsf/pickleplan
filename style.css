@@ -35,7 +35,7 @@ body {
   color: var(--ink);
   background:
     linear-gradient(rgba(14, 44, 27, .88), rgba(14, 44, 27, .93)),
-    url("assets/court-aerial.jpg") center / cover fixed;
+    url("assets/court-aerial.webp") center / cover fixed;
   background-color: var(--court);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
@@ -52,7 +52,7 @@ code { background: rgba(0,0,0,.15); padding: 1px 6px; border-radius: 6px; }
   padding: 24px 16px;
   background:
     linear-gradient(160deg, rgba(10, 35, 20, .55), rgba(10, 35, 20, .85)),
-    url("assets/pickle-slices.jpg") center / cover;
+    url("assets/pickle-slices.webp") center / cover;
 }
 .gate-card {
   width: min(460px, 100%);
@@ -176,7 +176,7 @@ code { background: rgba(0,0,0,.15); padding: 1px 6px; border-radius: 6px; }
 .hero {
   background:
     linear-gradient(180deg, rgba(10, 35, 20, .45), rgba(10, 35, 20, .9)),
-    url("assets/pickle-slices.jpg") center 40% / cover;
+    url("assets/pickle-slices.webp") center 40% / cover;
   color: var(--cream);
   border-bottom: 4px solid var(--ball);
 }

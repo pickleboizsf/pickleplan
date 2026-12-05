@@ -7,6 +7,7 @@
   const POLL = "dates";
   const ME_KEY = "pickleplan-me";
   const DEMO_KEY = "pickleplan-demo-votes";
+  const CACHE_KEY = "pickleplan-cache-votes"; // last votes seen, so the page draws instantly
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const MON_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -310,7 +311,7 @@
     if (!LIVE) { $("sync-status").textContent = "Demo mode"; return; }
     $("sync-status").textContent = lastSync
       ? "Live · synced " + lastSync.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-      : "Connecting…";
+      : "Syncing…";
   }
 
   // ---------- toast ----------
@@ -332,6 +333,7 @@
       if (pending > 0) return; // a vote started while we were fetching; its response wins
       votes = v;
       lastSync = new Date();
+      if (LIVE) store(CACHE_KEY, v);
       render();
     } catch (err) {
       if (/password/i.test(err.message)) { toast("The group password changed. Sign in again.", true); signOut(); return; }
@@ -353,7 +355,7 @@
     try {
       const v = await sendVote(option, next);
       pending--;
-      if (pending === 0) { votes = v; lastSync = new Date(); render(); }
+      if (pending === 0) { votes = v; lastSync = new Date(); if (LIVE) store(CACHE_KEY, v); render(); }
       if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
     } catch (err) {
       pending--;
@@ -373,6 +375,10 @@
     $("app").hidden = false;
     $("demo-banner").hidden = LIVE;
     $("me-name").textContent = me.name;
+    if (LIVE && !votes.length) {
+      const cached = load(CACHE_KEY);
+      if (Array.isArray(cached)) votes = cached; // show last-known votes right away, then refresh
+    }
     render();
     refresh();
     startPolling();
@@ -396,6 +402,7 @@
     $("name-grid").innerHTML = ROSTER.map((n) =>
       `<button type="button" class="name-btn" role="radio" aria-checked="false" data-name="${esc(n)}">${esc(n)}</button>`).join("");
     if (!LIVE) $("pw").placeholder = "Demo mode: any password works";
+    if (LIVE) fetch(CFG.SCRIPT_URL).catch(() => {}); // wake Google's script while you pick your name
   }
 
   $("name-grid").addEventListener("click", (e) => {
@@ -422,6 +429,7 @@
         const data = await api({ action: "login", password });
         votes = data.votes;
         lastSync = new Date();
+        store(CACHE_KEY, votes);
       }
       me = { name: chosenName, password };
       store(ME_KEY, me);

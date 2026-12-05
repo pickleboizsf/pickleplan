@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=202612042020">
+  <link rel="preload" as="image" href="assets/pickle-slices.webp">
+  <link rel="stylesheet" href="style.css?v=202612042025">
 </head>
 <body>
 
@@ -21,7 +22,7 @@
         <figcaption>Psalm 133:1 · Hinei Mah Tov</figcaption>
       </figure>
     <div class="gate-card">
-      <img src="assets/logo.jpg" alt="Pickleboyz logo" class="gate-logo">
+      <img src="assets/logo.webp" width="300" height="300" alt="Pickleboyz logo" class="gate-logo">
       <h1 class="gate-title">Pickleboyz Men's Retreat <span>2027ish</span></h1>
       <p class="gate-sub">Who's stepping up to the kitchen line?</p>
 
@@ -44,7 +45,7 @@
         <figcaption>Psalm 133:1 · Hinei Mah Tov</figcaption>
       </figure>
       <div class="hero-inner">
-        <img src="assets/logo.jpg" alt="Pickleboyz logo" class="hero-logo">
+        <img src="assets/logo.webp" width="300" height="300" alt="Pickleboyz logo" class="hero-logo">
         <div class="hero-text">
           <p class="eyebrow">Trip HQ</p>
           <h1>Pickleboyz Men's Retreat <span class="ish">2027ish</span></h1>
@@ -98,7 +99,7 @@
 
       <!-- LOCATIONS -->
       <section class="panel" id="panel-locations" hidden>
-        <div class="soon" style="--bg:url('assets/paddles.jpg')">
+        <div class="soon" style="--bg:url('assets/paddles.webp')">
           <div class="soon-inner">
             <h2>Locations</h2>
             <p>Once we lock a weekend, this is where we vote on where to go.</p>
@@ -109,7 +110,7 @@
 
       <!-- HOUSES -->
       <section class="panel" id="panel-houses" hidden>
-        <div class="soon" style="--bg:url('assets/pickle-spears.jpg')">
+        <div class="soon" style="--bg:url('assets/pickle-spears.webp')">
           <div class="soon-inner">
             <h2>Houses</h2>
             <p>Drop rental links here and vote on the best pickle jar to stuff ourselves into.</p>
@@ -120,14 +121,14 @@
     </main>
 
     <footer class="footer">
-      <img src="assets/pickle-jars.jpg" alt="" class="footer-jar">
+      <img src="assets/pickle-jars.webp" loading="lazy" alt="" class="footer-jar">
       <p>Made for the Pickleboyz 🥒🏓 · <span id="sync-status">…</span></p>
     </footer>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=202612042020"></script>
-  <script src="app.js?v=202612042020"></script>
+  <script src="config.js?v=202612042025"></script>
+  <script src="app.js?v=202612042025"></script>
 </body>
 </html>
