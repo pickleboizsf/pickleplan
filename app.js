@@ -1,0 +1,464 @@
+(function () {
+  "use strict";
+
+  const CFG = window.PICKLEPLAN;
+  const LIVE = Boolean(CFG.SCRIPT_URL && CFG.SCRIPT_URL.trim());
+  const ROSTER = CFG.ROSTER;
+  const POLL = "dates";
+  const ME_KEY = "pickleplan-me";
+  const DEMO_KEY = "pickleplan-demo-votes";
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const MON_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+  const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
+  const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  // ---------- state ----------
+  let me = loadMe();            // { name, password }
+  let votes = [];               // [{ poll, option, name, vote }]
+  let pending = 0;
+  let lastSync = null;
+  let pollTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------- dates ----------
+  function parseDate(id) {
+    const [y, m, d] = id.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function addDays(date, n) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+  function ymd(date) {
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+  }
+  const optionId = (weekendId) => "wknd-" + weekendId;
+
+  const WEEKENDS = CFG.WEEKENDS.map((w) => {
+    const fri = parseDate(w.id);
+    const sun = addDays(fri, 2);
+    const sameMonth = fri.getMonth() === sun.getMonth();
+    return {
+      ...w,
+      option: optionId(w.id),
+      fri,
+      sun,
+      label: sameMonth
+        ? `${MON_SHORT[fri.getMonth()]} ${fri.getDate()}–${sun.getDate()}`
+        : `${MON_SHORT[fri.getMonth()]} ${fri.getDate()} – ${MON_SHORT[sun.getMonth()]} ${sun.getDate()}`,
+      month: sameMonth ? MONTHS[fri.getMonth()] : `${MON_SHORT[fri.getMonth()]} / ${MON_SHORT[sun.getMonth()]}`,
+      range: sameMonth ? `${fri.getDate()}–${sun.getDate()}` : `${fri.getDate()}–${sun.getDate()}`,
+    };
+  });
+  const WEEKEND_BY_FRI = Object.fromEntries(WEEKENDS.map((w) => [w.id, w]));
+  const BLOCKED_BY_FRI = Object.fromEntries((CFG.BLOCKED || []).map((b) => [b.id, b]));
+
+  // ---------- storage helpers ----------
+  function store(key, value) {
+    try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ }
+  }
+  function load(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+  }
+  function loadMe() {
+    const m = load(ME_KEY);
+    return m && ROSTER.includes(m.name) ? m : null;
+  }
+
+  // ---------- backend ----------
+  async function api(payload) {
+    const res = await fetch(CFG.SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify(payload), // sent as text/plain → no CORS preflight
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Something went wrong");
+    return data;
+  }
+
+  function demoVotes() {
+    let v = load(DEMO_KEY);
+    if (!Array.isArray(v)) {
+      // sample votes so the visuals have something to show
+      const sample = {
+        Alex: ["yes", "yes", "no", "yes", "", "yes", "no"],
+        Blake: ["no", "yes", "yes", "yes", "no", "", "yes"],
+        Ned: ["yes", "yes", "", "no", "no", "yes", ""],
+        Sam: ["", "yes", "yes", "yes", "no", "yes", "yes"],
+      };
+      v = [];
+      Object.entries(sample).forEach(([name, arr]) =>
+        arr.forEach((vote, i) => { if (vote && WEEKENDS[i]) v.push({ poll: POLL, option: WEEKENDS[i].option, name, vote }); })
+      );
+      store(DEMO_KEY, v);
+    }
+    return v;
+  }
+
+  async function fetchVotes() {
+    if (!LIVE) return demoVotes();
+    const data = await api({ action: "list", password: me.password });
+    return data.votes;
+  }
+
+  async function sendVote(option, vote) {
+    if (!LIVE) {
+      let v = demoVotes().filter((x) => !(x.poll === POLL && x.option === option && x.name === me.name));
+      if (vote) v.push({ poll: POLL, option, name: me.name, vote });
+      store(DEMO_KEY, v);
+      return v;
+    }
+    const data = await api({ action: "vote", password: me.password, name: me.name, poll: POLL, option, vote });
+    return data.votes;
+  }
+
+  // ---------- derived data ----------
+  function indexVotes() {
+    const idx = {};
+    votes.forEach((v) => {
+      if (v.poll !== POLL || !ROSTER.includes(v.name)) return;
+      (idx[v.option] = idx[v.option] || {})[v.name] = v.vote;
+    });
+    return idx;
+  }
+  function tally(idx, option) {
+    const row = idx[option] || {};
+    const yes = ROSTER.filter((n) => row[n] === "yes");
+    const no = ROSTER.filter((n) => row[n] === "no");
+    const unk = ROSTER.filter((n) => row[n] !== "yes" && row[n] !== "no");
+    return { yes, no, unk, row };
+  }
+  function segments(t) {
+    // one segment per person: yes first, then no, then unknown
+    return t.yes.map(() => '<i class="y"></i>').join("") +
+      t.no.map(() => '<i class="n"></i>').join("") +
+      t.unk.map(() => "<i></i>").join("");
+  }
+
+  // ---------- rendering ----------
+  function render() {
+    const idx = indexVotes();
+    renderProgress(idx);
+    renderFrontrunner(idx);
+    renderCards(idx);
+    renderCalendar(idx);
+    renderScoreboard(idx);
+    renderSync();
+  }
+
+  function renderProgress(idx) {
+    const done = WEEKENDS.filter((w) => (idx[w.option] || {})[me.name]).length;
+    const pct = Math.round((done / WEEKENDS.length) * 100);
+    $("my-progress").innerHTML = done === WEEKENDS.length
+      ? `<span>🏓 You've voted on all ${WEEKENDS.length} weekends. Nice rally.</span>`
+      : `<span>You've voted on ${done} of ${WEEKENDS.length}</span><span class="progress-bar"><i style="width:${pct}%"></i></span>`;
+  }
+
+  function rankWeekends(idx) {
+    return WEEKENDS.map((w) => ({ w, t: tally(idx, w.option) }))
+      .sort((a, b) => b.t.yes.length - a.t.yes.length || a.t.no.length - b.t.no.length);
+  }
+
+  function renderFrontrunner(idx) {
+    const ranked = rankWeekends(idx);
+    const top = ranked[0];
+    if (!top || top.t.yes.length === 0) { $("frontrunner").innerHTML = ""; return; }
+    const tied = ranked.filter((r) => r.t.yes.length === top.t.yes.length && r.t.no.length === top.t.no.length);
+    const allIn = top.t.yes.length === ROSTER.length;
+    $("frontrunner").innerHTML = `
+      <span class="trophy">${allIn ? "🏆" : "🥒"}</span>
+      <div>
+        <div class="fr-label">${allIn ? "Everybody's in!" : tied.length > 1 ? "Tied for the lead" : "Current front-runner"}</div>
+        <div class="fr-date">${tied.map((r) => esc(r.w.label)).join(" · ")}</div>
+      </div>
+      <div class="fr-tally">✓ ${top.t.yes.length} can go · ✗ ${top.t.no.length} can't · ${top.t.unk.length} haven't answered</div>`;
+  }
+
+  function pills(names, cls) {
+    return names.map((n) => `<span class="pill ${cls}${n === me.name ? " me" : ""}">${esc(n)}</span>`).join("");
+  }
+
+  function renderCards(idx) {
+    $("cards").innerHTML = WEEKENDS.map((w) => {
+      const t = tally(idx, w.option);
+      const mine = t.row[me.name] || "";
+      return `
+      <article class="card" id="card-${w.id}">
+        <div class="card-top ${mine ? "mine-" + mine : ""}">
+          <div class="card-month">${esc(w.month.toUpperCase())} 2027</div>
+          <div class="card-dates">${esc(w.range)}</div>
+          <div class="card-days">Fri → Sun</div>
+          ${w.note ? `<span class="card-note">${esc(w.note)}</span>` : ""}
+        </div>
+        <div class="card-body">
+          <div class="vote-row">
+            <button class="vote-btn yes ${mine === "yes" ? "on" : ""}" data-option="${w.option}" data-vote="yes"
+              aria-pressed="${mine === "yes"}" aria-label="I can go ${esc(w.label)}">${ICON_CHECK}</button>
+            <button class="vote-btn no ${mine === "no" ? "on" : ""}" data-option="${w.option}" data-vote="no"
+              aria-pressed="${mine === "no"}" aria-label="I can't go ${esc(w.label)}">${ICON_X}</button>
+          </div>
+          <div>
+            <div class="tally-bar">${segments(t)}</div>
+          </div>
+          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="u">${t.unk.length} ?</span><span class="n">✗ ${t.no.length}</span></div>
+          <div class="who">
+            ${t.yes.length ? `<div class="who-row"><span class="who-label">Can go</span>${pills(t.yes, "y")}</div>` : ""}
+            ${t.no.length ? `<div class="who-row"><span class="who-label">Can't go</span>${pills(t.no, "n")}</div>` : ""}
+            ${t.unk.length ? `<div class="who-row"><span class="who-label">Waiting on</span>${pills(t.unk, "u")}</div>` : ""}
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+  }
+
+  function renderCalendar(idx) {
+    // figure out which months to show from the weekend list
+    const months = [];
+    WEEKENDS.concat((CFG.BLOCKED || []).map((b) => ({ fri: parseDate(b.id) }))).forEach((w) => {
+      const key = w.fri.getFullYear() * 12 + w.fri.getMonth();
+      if (!months.includes(key)) months.push(key);
+    });
+    months.sort((a, b) => a - b);
+
+    $("calendar").innerHTML = months.map((key) => {
+      const year = Math.floor(key / 12), month = key % 12;
+      const first = new Date(year, month, 1);
+      const daysIn = new Date(year, month + 1, 0).getDate();
+      const offset = (first.getDay() + 6) % 7; // Monday-first
+      let cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        .map((d, i) => `<div class="cal-dow ${i >= 4 ? "wknd" : ""}">${d}</div>`).join("");
+      for (let i = 0; i < offset; i++) cells += '<div class="cal-day empty"></div>';
+
+      let col = offset;
+      for (let day = 1; day <= daysIn; day++) {
+        const date = new Date(year, month, day);
+        const id = ymd(date);
+        const w = WEEKEND_BY_FRI[id];
+        const b = BLOCKED_BY_FRI[id];
+        if ((w || b) && col % 7 === 4) {
+          const d2 = addDays(date, 1).getDate(), d3 = addDays(date, 2).getDate();
+          if (w) {
+            const t = tally(idx, w.option);
+            cells += `
+              <button class="cal-span" data-goto="${w.id}" title="${esc(w.label)}: ${t.yes.length} can go, ${t.no.length} can't" style="background:${heat(t)}">
+                <div class="nums"><span>${day} ${d2} ${d3}</span><span class="count"><span class="y">✓${t.yes.length}</span> <span class="n">✗${t.no.length}</span></span></div>
+                <div class="mini">${segments(t)}</div>
+              </button>`;
+          } else {
+            cells += `<div class="cal-span blocked"><div class="nums"><span>${day} ${d2} ${d3}</span></div><span class="lbl">${esc(b.label)}</span></div>`;
+          }
+          // skip Sat + Sun (only the days that are still in this month)
+          const skip = Math.min(2, daysIn - day);
+          day += skip;
+          col += 3;
+          continue;
+        }
+        cells += `<div class="cal-day">${day}</div>`;
+        col++;
+      }
+      while (col % 7 !== 0) { cells += '<div class="cal-day empty"></div>'; col++; }
+
+      return `<div class="month"><h4>${MONTHS[month]} ${year}</h4><div class="cal-grid">${cells}</div></div>`;
+    }).join("");
+  }
+
+  function heat(t) {
+    // tint the calendar block: greener the more people can go, pinker if lots can't
+    const n = ROSTER.length;
+    const y = t.yes.length / n, no = t.no.length / n;
+    if (y === 0 && no === 0) return "#eef1e8";
+    if (y >= no) return `rgba(34, 180, 85, ${0.15 + y * 0.55})`;
+    return `rgba(229, 72, 77, ${0.12 + no * 0.4})`;
+  }
+
+  function renderScoreboard(idx) {
+    const ranked = rankWeekends(idx);
+    const bestYes = ranked[0] ? ranked[0].t.yes.length : 0;
+    const head = WEEKENDS.map((w) => `<th><small>${MON_SHORT[w.fri.getMonth()]}</small>${esc(w.range)}</th>`).join("");
+    const body = ROSTER.map((name) => {
+      const cells = WEEKENDS.map((w) => {
+        const v = (idx[w.option] || {})[name];
+        return `<td><span class="cell ${v === "yes" ? "y" : v === "no" ? "n" : "u"}" aria-label="${v || "no answer"}">${v === "yes" ? "✓" : v === "no" ? "✗" : "·"}</span></td>`;
+      }).join("");
+      return `<tr class="${name === me.name ? "me" : ""}"><td class="name">${esc(name)}${name === me.name ? " (you)" : ""}</td>${cells}</tr>`;
+    }).join("");
+    const foot = WEEKENDS.map((w) => {
+      const t = tally(idx, w.option);
+      return `<td class="${bestYes > 0 && t.yes.length === bestYes ? "best" : ""}">${t.yes.length}/${ROSTER.length}</td>`;
+    }).join("");
+    $("scoreboard").innerHTML = `
+      <table class="scoreboard">
+        <thead><tr><th class="name">Pickleboi</th>${head}</tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr><td class="name">Can go</td>${foot}</tr></tfoot>
+      </table>`;
+  }
+
+  function renderSync() {
+    if (!LIVE) { $("sync-status").textContent = "Demo mode"; return; }
+    $("sync-status").textContent = lastSync
+      ? "Live · synced " + lastSync.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : "Connecting…";
+  }
+
+  // ---------- toast ----------
+  let toastTimer;
+  function toast(msg, isErr) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.toggle("err", !!isErr);
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  // ---------- actions ----------
+  async function refresh(quiet) {
+    if (pending > 0) return;
+    try {
+      const v = await fetchVotes();
+      if (pending > 0) return; // a vote started while we were fetching; its response wins
+      votes = v;
+      lastSync = new Date();
+      render();
+    } catch (err) {
+      if (/password/i.test(err.message)) { toast("The group password changed. Sign in again.", true); signOut(); return; }
+      if (!quiet) toast("Couldn't reach the vote sheet. Retrying…", true);
+      renderSync();
+    }
+  }
+
+  async function castVote(option, choice) {
+    const current = (indexVotes()[option] || {})[me.name] || "";
+    const next = current === choice ? "" : choice;
+
+    // optimistic update
+    votes = votes.filter((v) => !(v.poll === POLL && v.option === option && v.name === me.name));
+    if (next) votes.push({ poll: POLL, option, name: me.name, vote: next });
+    render();
+
+    pending++;
+    try {
+      const v = await sendVote(option, next);
+      pending--;
+      if (pending === 0) { votes = v; lastSync = new Date(); render(); }
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+    } catch (err) {
+      pending--;
+      toast("Vote didn't save: " + err.message, true);
+      refresh(true);
+    }
+  }
+
+  function startPolling() {
+    clearInterval(pollTimer);
+    if (!LIVE) return;
+    pollTimer = setInterval(() => { if (document.visibilityState === "visible") refresh(true); }, (CFG.REFRESH_SECONDS || 20) * 1000);
+  }
+
+  function showApp() {
+    $("gate").hidden = true;
+    $("app").hidden = false;
+    $("demo-banner").hidden = LIVE;
+    $("me-name").textContent = me.name;
+    render();
+    refresh();
+    startPolling();
+  }
+
+  function signOut() {
+    me = null;
+    store(ME_KEY, null);
+    clearInterval(pollTimer);
+    showGate();
+  }
+
+  // ---------- gate ----------
+  let chosenName = null;
+  function showGate() {
+    $("app").hidden = true;
+    $("gate").hidden = false;
+    chosenName = null;
+    $("pw").value = "";
+    $("gate-error").textContent = "";
+    $("name-grid").innerHTML = ROSTER.map((n) =>
+      `<button type="button" class="name-btn" role="radio" aria-checked="false" data-name="${esc(n)}">${esc(n)}</button>`).join("");
+    if (!LIVE) $("pw").placeholder = "Demo mode: any password works";
+  }
+
+  $("name-grid").addEventListener("click", (e) => {
+    const btn = e.target.closest(".name-btn");
+    if (!btn) return;
+    chosenName = btn.dataset.name;
+    document.querySelectorAll(".name-btn").forEach((b) => b.setAttribute("aria-checked", String(b === btn)));
+    $("pw").focus();
+  });
+
+  $("gate-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const password = $("pw").value.trim();
+    const errEl = $("gate-error");
+    if (!chosenName) { errEl.textContent = "Pick your name first 🥒"; return; }
+    if (!password) { errEl.textContent = "Enter the group password"; return; }
+
+    const btn = $("gate-btn");
+    btn.disabled = true;
+    btn.textContent = "Checking the brine…";
+    errEl.textContent = "";
+    try {
+      if (LIVE) {
+        const data = await api({ action: "login", password });
+        votes = data.votes;
+        lastSync = new Date();
+      }
+      me = { name: chosenName, password };
+      store(ME_KEY, me);
+      showApp();
+    } catch (err) {
+      errEl.textContent = /password/i.test(err.message) ? "Wrong password. That's a fault. 🏓" : "Couldn't connect. Try again in a sec.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Let's dill";
+    }
+  });
+
+  // ---------- app events ----------
+  $("switch-btn").addEventListener("click", signOut);
+
+  document.addEventListener("click", (e) => {
+    const vb = e.target.closest(".vote-btn");
+    if (vb) { castVote(vb.dataset.option, vb.dataset.vote); return; }
+
+    const go = e.target.closest("[data-goto]");
+    if (go) {
+      const card = $("card-" + go.dataset.goto);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("flash");
+        setTimeout(() => card.classList.remove("flash"), 1400);
+      }
+      return;
+    }
+
+    const tab = e.target.closest(".tab");
+    if (tab) {
+      document.querySelectorAll(".tab").forEach((t) => {
+        const on = t === tab;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", String(on));
+        $("panel-" + t.dataset.tab).hidden = !on;
+      });
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && me && LIVE) refresh(true);
+  });
+
+  // ---------- go ----------
+  if (me) showApp(); else showGate();
+})();

@@ -1,0 +1,32 @@
+// ============================================================
+//  PICKLEPLAN CONFIG — the only file you should need to edit
+// ============================================================
+window.PICKLEPLAN = {
+  // Paste your Google Apps Script "Web app" URL here (see README.md).
+  // Leave it empty to run in DEMO MODE (votes only saved in your own browser).
+  SCRIPT_URL: "",
+
+  // Must match the ROSTER in apps-script/Code.gs
+  ROSTER: ["Alex", "Amos", "Blake", "Eric", "Ned", "Sam", "Yusuf"],
+
+  // How often (seconds) the page re-checks the Sheet for other people's votes
+  REFRESH_SECONDS: 20,
+
+  // Candidate weekends (Friday date, YYYY-MM-DD). Each runs Fri–Sun.
+  // Jan 1–3 (New Year's) and Jan 15–17 (MLK weekend) are intentionally left out.
+  WEEKENDS: [
+    { id: "2027-01-08" },
+    { id: "2027-01-22" },
+    { id: "2027-01-29" },
+    { id: "2027-02-05" },
+    { id: "2027-02-12", note: "Valentine's + Presidents' Day wknd" },
+    { id: "2027-02-19" },
+    { id: "2027-02-26" },
+  ],
+
+  // Dates shown greyed-out on the calendar with a label
+  BLOCKED: [
+    { id: "2027-01-01", label: "New Year's" },
+    { id: "2027-01-15", label: "MLK wknd" },
+  ],
+};
