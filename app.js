@@ -430,7 +430,7 @@
       errEl.textContent = /password/i.test(err.message) ? "Wrong password. That's a fault. 🏓" : "Couldn't connect. Try again in a sec.";
     } finally {
       btn.disabled = false;
-      btn.textContent = "Let's dill";
+      btn.textContent = "Let's serve";
     }
   });
 
