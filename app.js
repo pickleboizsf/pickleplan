@@ -73,11 +73,22 @@
 
   // ---------- backend ----------
   async function api(payload) {
-    const res = await fetch(CFG.SCRIPT_URL, {
-      method: "POST",
-      body: JSON.stringify(payload), // sent as text/plain → no CORS preflight
-    });
-    const data = await res.json();
+    // give up after 15s so a stuck connection shows an error instead of hanging forever
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl && setTimeout(() => ctrl.abort(), 15000);
+    let data;
+    try {
+      const res = await fetch(CFG.SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify(payload), // sent as text/plain → no CORS preflight
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      data = await res.json();
+    } catch (err) {
+      throw new Error(err.name === "AbortError" ? "Timed out reaching the vote sheet" : "Couldn't reach the vote sheet");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (!data.ok) throw new Error(data.error || "Something went wrong");
     return data;
   }
