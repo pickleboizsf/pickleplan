@@ -4,7 +4,7 @@
 window.PICKLEPLAN = {
   // Paste your Google Apps Script "Web app" URL here (see README.md).
   // Leave it empty to run in DEMO MODE (votes only saved in your own browser).
-  SCRIPT_URL: "",
+  SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxH3rO8tooqmw34PLwtUoz-Bus_klVEjvfu_2EseZQ5WW1pFVZ-O19TkK8Tl95_-7La/exec",
 
   // Must match the ROSTER in apps-script/Code.gs
   ROSTER: ["Alex", "Amos", "Blake", "Eric", "Ned", "Sam", "Yusuf"],
