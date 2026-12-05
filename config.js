@@ -27,5 +27,6 @@ window.PICKLEPLAN = {
   // Dates shown greyed-out on the calendar with a label
   BLOCKED: [
     { id: "2027-01-01", label: "New Year's" },
+    { id: "2027-01-08", label: "Off the table" },
   ],
 };
