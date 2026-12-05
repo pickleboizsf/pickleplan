@@ -13,9 +13,9 @@ window.PICKLEPLAN = {
   REFRESH_SECONDS: 20,
 
   // Candidate weekends (Friday date, YYYY-MM-DD). Each runs Fri–Sun.
-  // Jan 1–3 (New Year's) and Jan 15–17 (MLK weekend) are intentionally left out.
+  // Jan 1–3 (New Year's) and Jan 8–10 are intentionally left out.
   WEEKENDS: [
-    { id: "2027-01-08" },
+    { id: "2027-01-15", note: "MLK Day wknd (Mon off)" },
     { id: "2027-01-22" },
     { id: "2027-01-29" },
     { id: "2027-02-05" },
@@ -27,6 +27,5 @@ window.PICKLEPLAN = {
   // Dates shown greyed-out on the calendar with a label
   BLOCKED: [
     { id: "2027-01-01", label: "New Year's" },
-    { id: "2027-01-15", label: "MLK wknd" },
   ],
 };
