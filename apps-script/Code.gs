@@ -14,7 +14,7 @@
 const PASSWORD = String(PropertiesService.getScriptProperties().getProperty('PASSWORD') || '').trim().toLowerCase();
 const ROSTER = ['Alex', 'Amos', 'Blake', 'Eric', 'Ned', 'Sam', 'Yusuf'];
 const SHEET_NAME = 'votes';
-const VALID_VOTES = ['yes', 'no', ''];
+const VALID_VOTES = ['yes', 'maybe', 'no', ''];
 
 function doGet() {
   return out({ ok: true, message: 'Pickleplan API is running 🥒' });

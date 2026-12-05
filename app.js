@@ -11,6 +11,7 @@
   const MON_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
   const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
+  const ICON_MAYBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 8.4a3.6 3.6 0 1 1 5.2 3.3c-1.1.6-1.8 1.4-1.8 2.6v.6"/><circle cx="12" cy="19.3" r=".6" fill="currentColor" stroke-width="2.4"/></svg>';
   const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
   // ---------- state ----------
@@ -85,10 +86,10 @@
     if (!Array.isArray(v)) {
       // sample votes so the visuals have something to show
       const sample = {
-        Alex: ["yes", "yes", "no", "yes", "", "yes", "no"],
-        Blake: ["no", "yes", "yes", "yes", "no", "", "yes"],
-        Ned: ["yes", "yes", "", "no", "no", "yes", ""],
-        Sam: ["", "yes", "yes", "yes", "no", "yes", "yes"],
+        Alex: ["yes", "yes", "no", "yes", "maybe", "yes", "no"],
+        Blake: ["no", "yes", "yes", "maybe", "no", "", "yes"],
+        Ned: ["yes", "maybe", "", "no", "no", "yes", ""],
+        Sam: ["", "yes", "yes", "yes", "no", "maybe", "yes"],
       };
       v = [];
       Object.entries(sample).forEach(([name, arr]) =>
@@ -128,13 +129,15 @@
   function tally(idx, option) {
     const row = idx[option] || {};
     const yes = ROSTER.filter((n) => row[n] === "yes");
+    const maybe = ROSTER.filter((n) => row[n] === "maybe");
     const no = ROSTER.filter((n) => row[n] === "no");
-    const unk = ROSTER.filter((n) => row[n] !== "yes" && row[n] !== "no");
-    return { yes, no, unk, row };
+    const unk = ROSTER.filter((n) => !["yes", "maybe", "no"].includes(row[n]));
+    return { yes, maybe, no, unk, row };
   }
   function segments(t) {
-    // one segment per person: yes first, then no, then unknown
+    // one segment per person: yes, maybe, no, then unanswered
     return t.yes.map(() => '<i class="y"></i>').join("") +
+      t.maybe.map(() => '<i class="m"></i>').join("") +
       t.no.map(() => '<i class="n"></i>').join("") +
       t.unk.map(() => "<i></i>").join("");
   }
@@ -160,14 +163,14 @@
 
   function rankWeekends(idx) {
     return WEEKENDS.map((w) => ({ w, t: tally(idx, w.option) }))
-      .sort((a, b) => b.t.yes.length - a.t.yes.length || a.t.no.length - b.t.no.length);
+      .sort((a, b) => b.t.yes.length - a.t.yes.length || b.t.maybe.length - a.t.maybe.length || a.t.no.length - b.t.no.length);
   }
 
   function renderFrontrunner(idx) {
     const ranked = rankWeekends(idx);
     const top = ranked[0];
     if (!top || top.t.yes.length === 0) { $("frontrunner").innerHTML = ""; return; }
-    const tied = ranked.filter((r) => r.t.yes.length === top.t.yes.length && r.t.no.length === top.t.no.length);
+    const tied = ranked.filter((r) => r.t.yes.length === top.t.yes.length && r.t.maybe.length === top.t.maybe.length && r.t.no.length === top.t.no.length);
     const allIn = top.t.yes.length === ROSTER.length;
     $("frontrunner").innerHTML = `
       <span class="trophy">${allIn ? "🏆" : "🥒"}</span>
@@ -175,7 +178,7 @@
         <div class="fr-label">${allIn ? "Everybody's in!" : tied.length > 1 ? "Tied for the lead" : "Current front-runner"}</div>
         <div class="fr-date">${tied.map((r) => esc(r.w.label)).join(" · ")}</div>
       </div>
-      <div class="fr-tally">✓ ${top.t.yes.length} can go · ✗ ${top.t.no.length} can't · ${top.t.unk.length} haven't answered</div>`;
+      <div class="fr-tally">✓ ${top.t.yes.length} in · ? ${top.t.maybe.length} maybe · ✗ ${top.t.no.length} out · ${top.t.unk.length} waiting</div>`;
   }
 
   function pills(names, cls) {
@@ -198,15 +201,18 @@
           <div class="vote-row">
             <button class="vote-btn yes ${mine === "yes" ? "on" : ""}" data-option="${w.option}" data-vote="yes"
               aria-pressed="${mine === "yes"}" aria-label="I can go ${esc(w.label)}">${ICON_CHECK}</button>
+            <button class="vote-btn maybe ${mine === "maybe" ? "on" : ""}" data-option="${w.option}" data-vote="maybe"
+              aria-pressed="${mine === "maybe"}" aria-label="Maybe for ${esc(w.label)}">${ICON_MAYBE}</button>
             <button class="vote-btn no ${mine === "no" ? "on" : ""}" data-option="${w.option}" data-vote="no"
               aria-pressed="${mine === "no"}" aria-label="I can't go ${esc(w.label)}">${ICON_X}</button>
           </div>
           <div>
             <div class="tally-bar">${segments(t)}</div>
           </div>
-          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="u">${t.unk.length} ?</span><span class="n">✗ ${t.no.length}</span></div>
+          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="m">? ${t.maybe.length}</span><span class="n">✗ ${t.no.length}</span><span class="u">${t.unk.length} waiting</span></div>
           <div class="who">
             ${t.yes.length ? `<div class="who-row"><span class="who-label">Can go</span>${pills(t.yes, "y")}</div>` : ""}
+            ${t.maybe.length ? `<div class="who-row"><span class="who-label">Maybe</span>${pills(t.maybe, "m")}</div>` : ""}
             ${t.no.length ? `<div class="who-row"><span class="who-label">Can't go</span>${pills(t.no, "n")}</div>` : ""}
             ${t.unk.length ? `<div class="who-row"><span class="who-label">Waiting on</span>${pills(t.unk, "u")}</div>` : ""}
           </div>
@@ -244,8 +250,8 @@
           if (w) {
             const t = tally(idx, w.option);
             cells += `
-              <button class="cal-span" data-goto="${w.id}" title="${esc(w.label)}: ${t.yes.length} can go, ${t.no.length} can't" style="background:${heat(t)}">
-                <div class="nums"><span>${day} ${d2} ${d3}</span><span class="count"><span class="y">✓${t.yes.length}</span> <span class="n">✗${t.no.length}</span></span></div>
+              <button class="cal-span" data-goto="${w.id}" title="${esc(w.label)}: ${t.yes.length} can go, ${t.maybe.length} maybe, ${t.no.length} can't" style="background:${heat(t)}">
+                <div class="nums"><span>${day} ${d2} ${d3}</span><span class="count"><span class="y">✓${t.yes.length}</span> <span class="m">?${t.maybe.length}</span> <span class="n">✗${t.no.length}</span></span></div>
                 <div class="mini">${segments(t)}</div>
               </button>`;
           } else {
@@ -269,7 +275,7 @@
   function heat(t) {
     // tint the calendar block: greener the more people can go, pinker if lots can't
     const n = ROSTER.length;
-    const y = t.yes.length / n, no = t.no.length / n;
+    const y = (t.yes.length + t.maybe.length * 0.5) / n, no = t.no.length / n;
     if (y === 0 && no === 0) return "#eef1e8";
     if (y >= no) return `rgba(34, 180, 85, ${0.15 + y * 0.55})`;
     return `rgba(229, 72, 77, ${0.12 + no * 0.4})`;
@@ -282,17 +288,19 @@
     const body = ROSTER.map((name) => {
       const cells = WEEKENDS.map((w) => {
         const v = (idx[w.option] || {})[name];
-        return `<td><span class="cell ${v === "yes" ? "y" : v === "no" ? "n" : "u"}" aria-label="${v || "no answer"}">${v === "yes" ? "✓" : v === "no" ? "✗" : "·"}</span></td>`;
+        const cls = { yes: "y", maybe: "m", no: "n" }[v] || "u";
+        const sym = { yes: "✓", maybe: "?", no: "✗" }[v] || "·";
+        return `<td><span class="cell ${cls}" aria-label="${v || "no answer"}">${sym}</span></td>`;
       }).join("");
       return `<tr class="${name === me.name ? "me" : ""}"><td class="name">${esc(name)}${name === me.name ? " (you)" : ""}</td>${cells}</tr>`;
     }).join("");
     const foot = WEEKENDS.map((w) => {
       const t = tally(idx, w.option);
-      return `<td class="${bestYes > 0 && t.yes.length === bestYes ? "best" : ""}">${t.yes.length}/${ROSTER.length}</td>`;
+      return `<td class="${bestYes > 0 && t.yes.length === bestYes ? "best" : ""}">${t.yes.length}/${ROSTER.length}${t.maybe.length ? `<small class="foot-maybe">+${t.maybe.length}?</small>` : ""}</td>`;
     }).join("");
     $("scoreboard").innerHTML = `
       <table class="scoreboard">
-        <thead><tr><th class="name">Pickleboi</th>${head}</tr></thead>
+        <thead><tr><th class="name">Pickleboy</th>${head}</tr></thead>
         <tbody>${body}</tbody>
         <tfoot><tr><td class="name">Can go</td>${foot}</tr></tfoot>
       </table>`;
