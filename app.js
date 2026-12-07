@@ -53,7 +53,9 @@
         ? `${MON_SHORT[fri.getMonth()]} ${fri.getDate()}–${sun.getDate()}`
         : `${MON_SHORT[fri.getMonth()]} ${fri.getDate()} – ${MON_SHORT[sun.getMonth()]} ${sun.getDate()}`,
       month: sameMonth ? MONTHS[fri.getMonth()] : `${MON_SHORT[fri.getMonth()]} / ${MON_SHORT[sun.getMonth()]}`,
-      range: sameMonth ? `${fri.getDate()}–${sun.getDate()}` : `${fri.getDate()}–${sun.getDate()}`,
+      range: sameMonth
+        ? `${fri.getDate()}–${sun.getDate()}`
+        : `${fri.getDate()}–${MONTHS[sun.getMonth()].slice(0, 3)} ${sun.getDate()}`,
     };
   });
   const WEEKEND_BY_FRI = Object.fromEntries(WEEKENDS.map((w) => [w.id, w]));

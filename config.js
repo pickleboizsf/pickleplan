@@ -13,20 +13,19 @@ window.PICKLEPLAN = {
   REFRESH_SECONDS: 20,
 
   // Candidate weekends (Friday date, YYYY-MM-DD). Each runs Fri–Sun.
-  // Jan 1–3 (New Year's) and Jan 8–10 are intentionally left out.
+  // Jan–Feb 2027 didn't work for the group, so voting moved to March–April.
   WEEKENDS: [
-    { id: "2027-01-15", note: "MLK Day wknd (Mon off)" },
-    { id: "2027-01-22" },
-    { id: "2027-01-29" },
-    { id: "2027-02-05" },
-    { id: "2027-02-12", note: "Valentine's + Presidents' Day wknd" },
-    { id: "2027-02-19" },
-    { id: "2027-02-26" },
+    { id: "2027-03-05", note: "Last wknd of Ramadan" },
+    { id: "2027-03-12" },
+    { id: "2027-03-19" },
+    { id: "2027-03-26", note: "Easter wknd" },
+    { id: "2027-04-02" },
+    { id: "2027-04-09" },
+    { id: "2027-04-16" },
+    { id: "2027-04-23", note: "During Passover" },
+    { id: "2027-04-30", note: "Runs into May" },
   ],
 
-  // Dates shown greyed-out on the calendar with a label
-  BLOCKED: [
-    { id: "2027-01-01", label: "New Year's" },
-    { id: "2027-01-08", label: "Off the table" },
-  ],
+  // Weekends shown greyed-out on the calendar with a label (Friday date)
+  BLOCKED: [],
 };
