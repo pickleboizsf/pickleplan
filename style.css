@@ -386,7 +386,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
 /* ============ CALENDAR ============ */
 .calendar-wrap {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
   gap: 16px;
 }
 .month {
