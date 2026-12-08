@@ -528,3 +528,40 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
 @media (max-width: 760px) {
   body { background-attachment: scroll, scroll; }
 }
+
+/* ============ HOUSES ============ */
+.house-cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.house-photo {
+  display: block;
+  position: relative;
+  aspect-ratio: 3 / 2;
+  background: var(--court-2);
+  overflow: hidden;
+}
+.house-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s; }
+.house-photo:hover img { transform: scale(1.04); }
+.house-rating {
+  position: absolute; left: 10px; bottom: 10px;
+  background: rgba(16, 36, 26, .85); color: var(--ball);
+  font-weight: 900; font-size: 13px;
+  padding: 4px 10px; border-radius: 99px;
+}
+.house-rating small { color: var(--cream); font-weight: 700; }
+.house-mine {
+  position: absolute; right: 10px; top: 10px;
+  color: white; font-weight: 900; font-size: 13px;
+  padding: 4px 10px; border-radius: 99px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.3);
+}
+.house-mine.yes { background: var(--yes); }
+.house-mine.maybe { background: var(--maybe); }
+.house-mine.no { background: var(--no); }
+.house-title {
+  margin: 0 0 4px;
+  font-size: 17px; font-weight: 900; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.house-meta { font-size: 13px; font-weight: 700; color: var(--muted); }
+.house-link { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 900; color: var(--blue-2); }
+.fr-house { font-size: 22px !important; }
+#panel-houses .sub-head:first-of-type { margin-top: 24px; }

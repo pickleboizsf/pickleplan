@@ -5,6 +5,8 @@
   const LIVE = Boolean(CFG.SCRIPT_URL && CFG.SCRIPT_URL.trim());
   const ROSTER = CFG.ROSTER;
   const POLL = "dates";
+  const HOUSE_POLL = "houses";
+  const HOUSES = (CFG.HOUSES || []).map((h) => ({ ...h, option: "house-" + h.id }));
   const ME_KEY = "pickleplan-me";
   const DEMO_KEY = "pickleplan-demo-votes";
   const CACHE_KEY = "pickleplan-cache-votes"; // last votes seen, so the page draws instantly
@@ -109,6 +111,10 @@
       Object.entries(sample).forEach(([name, arr]) =>
         arr.forEach((vote, i) => { if (vote && WEEKENDS[i]) v.push({ poll: POLL, option: WEEKENDS[i].option, name, vote }); })
       );
+      const houseSample = { Alex: ["yes", "maybe", "", "no"], Ned: ["yes", "", "yes"], Sam: ["maybe", "no", "yes", "yes"] };
+      Object.entries(houseSample).forEach(([name, arr]) =>
+        arr.forEach((vote, i) => { if (vote && HOUSES[i]) v.push({ poll: HOUSE_POLL, option: HOUSES[i].option, name, vote }); })
+      );
       store(DEMO_KEY, v);
     }
     return v;
@@ -120,22 +126,22 @@
     return data.votes;
   }
 
-  async function sendVote(option, vote) {
+  async function sendVote(poll, option, vote) {
     if (!LIVE) {
-      let v = demoVotes().filter((x) => !(x.poll === POLL && x.option === option && x.name === me.name));
-      if (vote) v.push({ poll: POLL, option, name: me.name, vote });
+      let v = demoVotes().filter((x) => !(x.poll === poll && x.option === option && x.name === me.name));
+      if (vote) v.push({ poll, option, name: me.name, vote });
       store(DEMO_KEY, v);
       return v;
     }
-    const data = await api({ action: "vote", password: me.password, name: me.name, poll: POLL, option, vote });
+    const data = await api({ action: "vote", password: me.password, name: me.name, poll, option, vote });
     return data.votes;
   }
 
   // ---------- derived data ----------
-  function indexVotes() {
+  function indexVotes(poll = POLL) {
     const idx = {};
     votes.forEach((v) => {
-      if (v.poll !== POLL || !ROSTER.includes(v.name)) return;
+      if (v.poll !== poll || !ROSTER.includes(v.name)) return;
       (idx[v.option] = idx[v.option] || {})[v.name] = v.vote;
     });
     return idx;
@@ -164,6 +170,7 @@
     renderCards(idx);
     renderCalendar(idx);
     renderScoreboard(idx);
+    renderHouses();
     renderSync();
   }
 
@@ -199,6 +206,75 @@
     return names.map((n) => `<span class="pill ${cls}${n === me.name ? " me" : ""}">${esc(n)}</span>`).join("");
   }
 
+  function voteButtons(poll, option, mine, label) {
+    const btn = (kind, icon, aria) =>
+      `<button class="vote-btn ${kind} ${mine === kind ? "on" : ""}" data-poll="${poll}" data-option="${option}" data-vote="${kind}"
+        aria-pressed="${mine === kind}" aria-label="${aria} ${esc(label)}">${icon}</button>`;
+    return `<div class="vote-row">${btn("yes", ICON_CHECK, "Yes to")}${btn("maybe", ICON_MAYBE, "Maybe to")}${btn("no", ICON_X, "No to")}</div>`;
+  }
+
+  function tallyBlock(t, labels) {
+    return `
+          <div><div class="tally-bar">${segments(t)}</div></div>
+          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="m">? ${t.maybe.length}</span><span class="n">✗ ${t.no.length}</span><span class="u">${t.unk.length} waiting</span></div>
+          <div class="who">
+            ${t.yes.length ? `<div class="who-row"><span class="who-label">${labels[0]}</span>${pills(t.yes, "y")}</div>` : ""}
+            ${t.maybe.length ? `<div class="who-row"><span class="who-label">Maybe</span>${pills(t.maybe, "m")}</div>` : ""}
+            ${t.no.length ? `<div class="who-row"><span class="who-label">${labels[1]}</span>${pills(t.no, "n")}</div>` : ""}
+            ${t.unk.length ? `<div class="who-row"><span class="who-label">Waiting on</span>${pills(t.unk, "u")}</div>` : ""}
+          </div>`;
+  }
+
+  function renderHouses() {
+    const panel = $("houses-list");
+    if (!panel) return;
+    const idx = indexVotes(HOUSE_POLL);
+    const ranked = HOUSES.map((h) => ({ h, t: tally(idx, h.option) }))
+      .sort((a, b) => b.t.yes.length - a.t.yes.length || b.t.maybe.length - a.t.maybe.length || a.t.no.length - b.t.no.length);
+
+    const done = HOUSES.filter((h) => (idx[h.option] || {})[me.name]).length;
+    const pct = HOUSES.length ? Math.round((done / HOUSES.length) * 100) : 0;
+    $("houses-progress").innerHTML = done === HOUSES.length
+      ? `<span>🏓 You've weighed in on all ${HOUSES.length} houses.</span>`
+      : `<span>You've voted on ${done} of ${HOUSES.length}</span><span class="progress-bar"><i style="width:${pct}%"></i></span>`;
+
+    const top = ranked[0];
+    $("houses-frontrunner").innerHTML = top && top.t.yes.length
+      ? `<span class="trophy">🏠</span>
+         <div><div class="fr-label">Current favorite</div><div class="fr-date fr-house">${esc(top.h.title)}</div></div>
+         <div class="fr-tally">✓ ${top.t.yes.length} in · ? ${top.t.maybe.length} maybe · ✗ ${top.t.no.length} out · ${top.t.unk.length} waiting</div>`
+      : "";
+
+    // group cards by area, areas in the order they first appear in config
+    const areas = [];
+    HOUSES.forEach((h) => { if (!areas.includes(h.area)) areas.push(h.area); });
+    panel.innerHTML = areas.map((area) => {
+      const cards = HOUSES.filter((h) => h.area === area).map((h) => {
+        const t = tally(idx, h.option);
+        const mine = t.row[me.name] || "";
+        return `
+        <article class="card house-card" id="card-${h.option}">
+          <a class="house-photo" href="${esc(h.url)}" target="_blank" rel="noopener">
+            <img src="${esc(h.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer"
+              onerror="this.onerror=null;this.src='assets/pickle-slices.webp'">
+            <span class="house-rating">★ ${h.rating.toFixed(2)} <small>(${h.reviews})</small></span>
+            ${mine ? `<span class="house-mine ${mine}">${{ yes: "✓ You're in", maybe: "? Maybe", no: "✗ Pass" }[mine]}</span>` : ""}
+          </a>
+          <div class="card-body">
+            <div>
+              <h4 class="house-title">${esc(h.title)}</h4>
+              <div class="house-meta">📍 ${esc(h.town)} · 👥 ${h.guests} · 🛏 ${h.bedrooms} BR · 🛁 ${h.baths} BA</div>
+              <a class="house-link" href="${esc(h.url)}" target="_blank" rel="noopener">See it on Airbnb ↗</a>
+            </div>
+            ${voteButtons(HOUSE_POLL, h.option, mine, h.title)}
+            ${tallyBlock(t, ["Into it", "Pass"])}
+          </div>
+        </article>`;
+      }).join("");
+      return `<h3 class="sub-head">${esc(area)}</h3><div class="cards house-cards">${cards}</div>`;
+    }).join("");
+  }
+
   function renderCards(idx) {
     $("cards").innerHTML = WEEKENDS.map((w) => {
       const t = tally(idx, w.option);
@@ -212,24 +288,8 @@
           ${w.note ? `<span class="card-note">${esc(w.note)}</span>` : ""}
         </div>
         <div class="card-body">
-          <div class="vote-row">
-            <button class="vote-btn yes ${mine === "yes" ? "on" : ""}" data-option="${w.option}" data-vote="yes"
-              aria-pressed="${mine === "yes"}" aria-label="I can go ${esc(w.label)}">${ICON_CHECK}</button>
-            <button class="vote-btn maybe ${mine === "maybe" ? "on" : ""}" data-option="${w.option}" data-vote="maybe"
-              aria-pressed="${mine === "maybe"}" aria-label="Maybe for ${esc(w.label)}">${ICON_MAYBE}</button>
-            <button class="vote-btn no ${mine === "no" ? "on" : ""}" data-option="${w.option}" data-vote="no"
-              aria-pressed="${mine === "no"}" aria-label="I can't go ${esc(w.label)}">${ICON_X}</button>
-          </div>
-          <div>
-            <div class="tally-bar">${segments(t)}</div>
-          </div>
-          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="m">? ${t.maybe.length}</span><span class="n">✗ ${t.no.length}</span><span class="u">${t.unk.length} waiting</span></div>
-          <div class="who">
-            ${t.yes.length ? `<div class="who-row"><span class="who-label">Can go</span>${pills(t.yes, "y")}</div>` : ""}
-            ${t.maybe.length ? `<div class="who-row"><span class="who-label">Maybe</span>${pills(t.maybe, "m")}</div>` : ""}
-            ${t.no.length ? `<div class="who-row"><span class="who-label">Can't go</span>${pills(t.no, "n")}</div>` : ""}
-            ${t.unk.length ? `<div class="who-row"><span class="who-label">Waiting on</span>${pills(t.unk, "u")}</div>` : ""}
-          </div>
+          ${voteButtons(POLL, w.option, mine, w.label)}
+          ${tallyBlock(t, ["Can go", "Can't go"])}
         </div>
       </article>`;
     }).join("");
@@ -355,18 +415,18 @@
     }
   }
 
-  async function castVote(option, choice) {
-    const current = (indexVotes()[option] || {})[me.name] || "";
+  async function castVote(poll, option, choice) {
+    const current = (indexVotes(poll)[option] || {})[me.name] || "";
     const next = current === choice ? "" : choice;
 
     // optimistic update
-    votes = votes.filter((v) => !(v.poll === POLL && v.option === option && v.name === me.name));
-    if (next) votes.push({ poll: POLL, option, name: me.name, vote: next });
+    votes = votes.filter((v) => !(v.poll === poll && v.option === option && v.name === me.name));
+    if (next) votes.push({ poll, option, name: me.name, vote: next });
     render();
 
     pending++;
     try {
-      const v = await sendVote(option, next);
+      const v = await sendVote(poll, option, next);
       pending--;
       if (pending === 0) { votes = v; lastSync = new Date(); if (LIVE) store(CACHE_KEY, v); render(); }
       if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
@@ -460,7 +520,7 @@
 
   document.addEventListener("click", (e) => {
     const vb = e.target.closest(".vote-btn");
-    if (vb) { castVote(vb.dataset.option, vb.dataset.vote); return; }
+    if (vb) { castVote(vb.dataset.poll || POLL, vb.dataset.option, vb.dataset.vote); return; }
 
     const go = e.target.closest("[data-goto]");
     if (go) {
