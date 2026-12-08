@@ -263,6 +263,7 @@
           <div class="card-body">
             <div>
               <h4 class="house-title">${esc(h.title)}</h4>
+              ${h.price ? `<div class="house-price"><strong>$${h.price.toLocaleString()}</strong> total · <strong>~$${Math.round(h.price / ROSTER.length)}</strong>/person</div>` : ""}
               <div class="house-meta">📍 ${esc(h.town)} · 👥 ${h.guests} · 🛏 ${h.bedrooms} BR · 🛁 ${h.baths} BA</div>
               <a class="house-link" href="${esc(h.url)}" target="_blank" rel="noopener">See it on Airbnb ↗</a>
             </div>
