@@ -1,6 +1,6 @@
 # 🥒🏓 Pickleplan — Pickleboyz Men's Retreat 2027ish
 
-A tiny static site for the Pickleboyz to vote on trip weekends (and later locations and houses).
+A tiny static site for the Pickleboyz to vote on trip weekends and houses.
 It's hosted free on GitHub Pages. Votes are saved in a Google Sheet through a small Google Apps Script.
 
 ```
@@ -68,4 +68,4 @@ Send that link and the password to the group chat.
 - ✓ means "I can make it Fri–Sun" and ✗ means "I can't". Tapping your current choice again clears it.
 - The page re-checks the sheet every 20 seconds, so other people's votes show up on their own.
 - The password and roster are checked by the Apps Script on Google's side. Someone who finds the site can't vote without the password.
-- Votes are stored generically (`poll`, `option`, `name`, `vote`), so the Locations and Houses tabs can reuse the same sheet later.
+- Votes are stored generically (`poll`, `option`, `name`, `vote`), so the Dates and Houses tabs share one sheet (house votes use poll `houses`).

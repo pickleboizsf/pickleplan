@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pickleboyz Men's Retreat 2027ish · Trip HQ</title>
-  <meta name="description" content="Pickleboyz Men's Retreat 2027ish: vote on weekends, locations and houses.">
+  <meta name="description" content="Pickleboyz Men's Retreat 2027ish: vote on the weekend and the house.">
   <link rel="icon" href="assets/logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet"></noscript>
   <link rel="preload" as="image" href="assets/pickle-slices.webp">
-  <link rel="stylesheet" href="style.css?v=202612072123">
+  <link rel="stylesheet" href="style.css?v=202612072132">
 </head>
 <body>
 
@@ -51,7 +51,7 @@
         <div class="hero-text">
           <p class="eyebrow">Trip HQ</p>
           <h1>Pickleboyz Men's Retreat <span class="ish">2027ish</span></h1>
-          <p class="hero-sub">Vote on the weekend, then the place, then the house</p>
+          <p class="hero-sub">Vote on the weekend, then the house</p>
         </div>
         <div class="whoami">
           <span>Playing as <strong id="me-name"></strong></span>
@@ -61,7 +61,6 @@
 
       <nav class="tabs" role="tablist">
         <button class="tab active" role="tab" data-tab="dates" aria-selected="true">📅 Dates</button>
-        <button class="tab" role="tab" data-tab="locations" aria-selected="false">📍 Locations</button>
         <button class="tab" role="tab" data-tab="houses" aria-selected="false">🏠 Houses</button>
       </nav>
     </header>
@@ -99,16 +98,6 @@
         <div class="scoreboard-wrap" id="scoreboard"></div>
       </section>
 
-      <!-- LOCATIONS -->
-      <section class="panel" id="panel-locations" hidden>
-        <div class="soon" style="--bg:url('assets/paddles.webp')">
-          <div class="soon-inner">
-            <h2>Locations</h2>
-            <p>Once we lock a weekend, this is where we vote on where to go.</p>
-            <span class="soon-badge">Coming soon</span>
-          </div>
-        </div>
-      </section>
 
       <!-- HOUSES -->
       <section class="panel" id="panel-houses" hidden>
@@ -131,7 +120,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=202612072123"></script>
-  <script src="app.js?v=202612072123"></script>
+  <script src="config.js?v=202612072132"></script>
+  <script src="app.js?v=202612072132"></script>
 </body>
 </html>
