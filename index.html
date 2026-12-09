@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet"></noscript>
   <link rel="preload" as="image" href="assets/pickle-slices.webp">
-  <link rel="stylesheet" href="style.css?v=202612072132">
+  <link rel="stylesheet" href="style.css?v=202612081820">
 </head>
 <body>
 
@@ -60,8 +60,8 @@
       </div>
 
       <nav class="tabs" role="tablist">
-        <button class="tab active" role="tab" data-tab="dates" aria-selected="true">📅 Dates</button>
-        <button class="tab" role="tab" data-tab="houses" aria-selected="false">🏠 Houses</button>
+        <button class="tab active" role="tab" data-tab="houses" aria-selected="true">🏠 Houses</button>
+        <button class="tab" role="tab" data-tab="dates" aria-selected="false">📅 Dates</button>
       </nav>
     </header>
 
@@ -72,7 +72,7 @@
 
     <main>
       <!-- DATES -->
-      <section class="panel" id="panel-dates">
+      <section class="panel" id="panel-dates" hidden>
         <div class="section-head">
           <h2>Which weekend works?</h2>
           <p>Tap <span class="chip yes">✓</span> if you can make it Fri–Sun, <span class="chip maybe">?</span> for maybe, <span class="chip no">✗</span> if you can't. Tap again to clear your vote.</p>
@@ -100,7 +100,7 @@
 
 
       <!-- HOUSES -->
-      <section class="panel" id="panel-houses" hidden>
+      <section class="panel" id="panel-houses">
         <div class="section-head">
           <h2>Which house?</h2>
           <p>Airbnbs for <strong>Fri Feb 19 – Sun Feb 21</strong>. Tap <span class="chip yes">✓</span> if you're into it, <span class="chip maybe">?</span> for maybe, <span class="chip no">✗</span> to pass. Tap a photo to see the full listing.</p>
@@ -120,7 +120,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=202612072132"></script>
-  <script src="app.js?v=202612072132"></script>
+  <script src="config.js?v=202612081820"></script>
+  <script src="app.js?v=202612081820"></script>
 </body>
 </html>
