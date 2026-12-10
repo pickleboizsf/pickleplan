@@ -366,19 +366,47 @@
          <div class="fr-tally">✓ ${top.t.yes.length} in · 🤷 ${top.t.maybe.length} maybe · ✗ ${top.t.no.length} out · ${top.t.unk.length} waiting</div>`
       : "";
 
-    // group cards by area, areas in the order they first appear in config
-    const areas = [];
+    // area sections (header + map) are built once so the maps survive the 20-second refresh;
+    // only the cards inside each section get redrawn
+    const areas = (CFG.AREAS || []).filter((a) => HOUSES.some((h) => h.area === a));
     HOUSES.forEach((h) => { if (!areas.includes(h.area)) areas.push(h.area); });
-    panel.innerHTML = areas.map((area) => {
-      const cards = HOUSES.filter((h) => h.area === area).map((h) => {
+    const sig = areas.join("|");
+    if (panel.dataset.sig !== sig) {
+      panel.dataset.sig = sig;
+      panel.innerHTML = areas.map((area, i) => {
+        const towns = [...new Set(HOUSES.filter((h) => h.area === area).map((h) => h.town))];
+        const n = HOUSES.filter((h) => h.area === area).length;
+        return `
+        <section class="area" id="area-${i}">
+          <div class="area-head">
+            <div class="area-map" data-area="${i}" aria-label="Map showing ${esc(towns.join(", "))}"></div>
+            <div class="area-text">
+              <h3 class="area-title">${esc(area)}</h3>
+              <div class="area-sub">📍 ${esc(towns.join(" · "))} · ${n} house${n > 1 ? "s" : ""}</div>
+            </div>
+          </div>
+          <div class="cards house-cards" id="area-cards-${i}"></div>
+        </section>`;
+      }).join("");
+      setupMaps(areas);
+    }
+
+    areas.forEach((area, i) => {
+      const box = $("area-cards-" + i);
+      if (!box) return;
+      box.innerHTML = HOUSES.filter((h) => h.area === area).map((h) => {
         const t = tally(idx, h.option);
         const mine = t.row[me.name] || "";
+        const site = h.source === "vrbo" ? "Vrbo" : "Airbnb";
+        const rating = h.rating10 != null ? `★ ${h.rating10.toFixed(1)}/10` : h.rating != null ? `★ ${h.rating.toFixed(2)}` : "";
+        const reviews = h.reviews != null ? ` <small>(${h.reviews})</small>` : "";
         return `
         <article class="card house-card" id="card-${h.option}">
           <a class="house-photo" href="${esc(h.url)}" target="_blank" rel="noopener">
             <img src="${esc(h.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer"
               onerror="this.onerror=null;this.src='assets/pickle-slices.webp'">
-            <span class="house-rating">★ ${h.rating.toFixed(2)} <small>(${h.reviews})</small></span>
+            <span class="house-source ${site.toLowerCase()}">${site}</span>
+            ${rating || reviews ? `<span class="house-rating">${rating || "New"}${reviews}</span>` : ""}
             ${mine ? `<span class="house-mine ${mine}">${{ yes: "✓ You're in", maybe: "🤷 Maybe", no: "✗ Pass" }[mine]}</span>` : ""}
           </a>
           <div class="card-body">
@@ -386,8 +414,9 @@
               <h4 class="house-title">${esc(h.title)}</h4>
               <div class="amen ${h.hotTub ? "yes" : "no"}">${h.hotTub ? "♨️ Hot tub" : "🚫 No hot tub"}</div>
               ${h.price ? `<div class="house-price"><strong>$${h.price.toLocaleString()}</strong>${h.wasPrice ? ` <s class="was">$${h.wasPrice.toLocaleString()}</s>` : ""} total · <strong>~$${Math.round(h.price / ROSTER.length)}</strong>/person</div>` : ""}
+              ${h.alsoOn ? `<div class="also-on">Also on <a href="${esc(h.alsoOn.url)}" target="_blank" rel="noopener">${esc(h.alsoOn.site)} for $${h.alsoOn.price.toLocaleString()}</a>${h.alsoOn.price < h.price ? ` <span class="cheaper">$${(h.price - h.alsoOn.price).toLocaleString()} cheaper</span>` : ""}</div>` : ""}
               <div class="house-meta">📍 ${esc(h.town)} · 👥 ${h.guests} · 🛏 ${h.bedrooms} BR · 🛁 ${h.baths} BA</div>
-              <a class="house-link" href="${esc(h.url)}" target="_blank" rel="noopener">See it on Airbnb ↗</a>
+              <a class="house-link" href="${esc(h.url)}" target="_blank" rel="noopener">See it on ${site} ↗</a>
             </div>
             ${voteButtons(HOUSE_POLL, h.option, mine, h.title)}
             ${tallyBlock(t, ["Into it", "Pass"], HOUSE_POLL)}
@@ -395,8 +424,71 @@
           </div>
         </article>`;
       }).join("");
-      return `<h3 class="sub-head">${esc(area)}</h3><div class="cards house-cards">${cards}</div>`;
-    }).join("");
+    });
+  }
+
+  // ---------- area maps (Leaflet + CARTO tiles, loaded only when a map scrolls into view) ----------
+  let leafletPromise = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (!leafletPromise) {
+      leafletPromise = new Promise((resolve, reject) => {
+        const css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+        document.head.appendChild(css);
+        const js = document.createElement("script");
+        js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+        js.onload = resolve;
+        js.onerror = reject;
+        document.head.appendChild(js);
+      });
+    }
+    return leafletPromise;
+  }
+
+  function drawMap(el, area) {
+    const T = CFG.TOWNS || {};
+    const towns = [...new Set(HOUSES.filter((h) => h.area === area).map((h) => h.town))].filter((t) => T[t]);
+    if (!towns.length) return;
+    const sf = T["San Francisco"];
+    const map = L.map(el, {
+      zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false,
+      doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false,
+    });
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      subdomains: "abcd", maxZoom: 12,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+    }).addTo(map);
+    const pts = towns.map((t) => T[t]);
+    const midLng = towns.reduce((sum, t) => sum + T[t][1], 0) / towns.length;
+    towns.forEach((t) => {
+      const west = towns.length > 1 && T[t][1] < midLng; // label west-most towns on the left so neighbors don't overlap
+      L.circleMarker(T[t], { radius: 7, color: "#173f2a", weight: 3, fillColor: "#d8f23a", fillOpacity: 1 })
+        .addTo(map).bindTooltip(t, { permanent: towns.length <= 3, direction: west ? "left" : "right", offset: [west ? -8 : 8, 0], className: "town-tip" });
+    });
+    if (sf) {
+      L.circleMarker(sf, { radius: 4, color: "#2d6fb5", weight: 2, fillColor: "#fff", fillOpacity: 1 })
+        .addTo(map).bindTooltip("SF", { permanent: true, direction: "left", offset: [-6, 0], className: "sf-tip" });
+      pts.push(sf); // keep SF in view so everyone can see how far it is
+    }
+    map.fitBounds(pts, { padding: [28, 28], maxZoom: 10 });
+  }
+
+  function setupMaps(areas) {
+    const els = document.querySelectorAll(".area-map");
+    if (!("IntersectionObserver" in window)) {
+      loadLeaflet().then(() => els.forEach((el) => drawMap(el, areas[+el.dataset.area]))).catch(() => {});
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        io.unobserve(e.target);
+        loadLeaflet().then(() => drawMap(e.target, areas[+e.target.dataset.area])).catch(() => e.target.classList.add("map-failed"));
+      });
+    }, { rootMargin: "300px" });
+    els.forEach((el) => io.observe(el));
   }
 
   function renderCards(idx) {
