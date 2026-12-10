@@ -415,7 +415,7 @@
               <div class="amen ${h.hotTub ? "yes" : "no"}">${h.hotTub ? "♨️ Hot tub" : "🚫 No hot tub"}</div>
               ${h.price ? `<div class="house-price"><strong>$${h.price.toLocaleString()}</strong>${h.wasPrice ? ` <s class="was">$${h.wasPrice.toLocaleString()}</s>` : ""} total · <strong>~$${Math.round(h.price / ROSTER.length)}</strong>/person</div>` : ""}
               ${h.alsoOn ? `<div class="also-on">Also on <a href="${esc(h.alsoOn.url)}" target="_blank" rel="noopener">${esc(h.alsoOn.site)} for $${h.alsoOn.price.toLocaleString()}</a>${h.alsoOn.price < h.price ? ` <span class="cheaper">$${(h.price - h.alsoOn.price).toLocaleString()} cheaper</span>` : ""}</div>` : ""}
-              <div class="house-meta">📍 ${esc(h.town)} · 👥 ${h.guests} · 🛏 ${h.bedrooms} BR · 🛁 ${h.baths} BA</div>
+              <div class="house-meta">📍 ${esc(h.town)} · 👥 ${h.guests} · 🛏 ${h.bedrooms} BR${h.beds ? ` (${h.beds} beds)` : ""} · 🛁 ${h.baths} BA</div>
               <a class="house-link" href="${esc(h.url)}" target="_blank" rel="noopener">See it on ${site} ↗</a>
             </div>
             ${voteButtons(HOUSE_POLL, h.option, mine, h.title)}
