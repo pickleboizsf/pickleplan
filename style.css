@@ -568,3 +568,4 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
 .house-price { font-size: 15px; font-weight: 700; color: var(--ink); margin: 2px 0 4px; }
 .house-price strong { font-weight: 900; color: var(--court); }
 .price-note { font-size: 13px !important; opacity: .8; }
+.house-price .was { color: var(--muted); font-weight: 700; font-size: 13px; }
