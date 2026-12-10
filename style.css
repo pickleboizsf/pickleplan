@@ -631,3 +631,38 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
 }
 .per-night { font-size: 12px; font-weight: 700; color: var(--muted); margin: -2px 0 4px; }
 .per-night s { opacity: .8; }
+
+/* ============ FAVORITES BAR ============ */
+#houses-frontrunner:empty { display: none; }
+#houses-frontrunner.frontrunner { display: block; padding: 0; background: none; box-shadow: none; }
+.favs { background: linear-gradient(110deg, var(--ball), #b9e32c); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.favs summary {
+  list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 20px; color: var(--ink);
+  font-family: var(--font-display); font-size: 22px;
+}
+.favs summary::-webkit-details-marker { display: none; }
+.favs .trophy { font-size: 28px; }
+.favs-caret { margin-left: auto; font-size: 20px; transition: transform .2s; }
+.favs[open] .favs-caret { transform: rotate(180deg); }
+.favs-list { list-style: none; margin: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.fav-row {
+  width: 100%; border: none; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--card); border-radius: 14px; padding: 8px 12px 8px 8px; color: var(--ink);
+  transition: transform .1s;
+}
+.fav-row:hover { transform: translateX(3px); }
+.fav-rank { font-family: var(--font-display); font-size: 24px; width: 26px; text-align: center; color: var(--court); flex-shrink: 0; }
+.fav-row img { width: 64px; height: 48px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--court-2); }
+.fav-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fav-title { font-weight: 900; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-meta { font-size: 12px; font-weight: 700; color: var(--muted); }
+.fav-tally { display: flex; gap: 8px; font-weight: 900; font-size: 14px; flex-shrink: 0; }
+.fav-tally .y { color: var(--yes-2); } .fav-tally .m { color: var(--maybe-2); } .fav-tally .n { color: var(--no-2); }
+@media (max-width: 560px) {
+  .favs summary { font-size: 18px; padding: 12px 14px; }
+  .fav-row { flex-wrap: wrap; }
+  .fav-tally { width: 100%; padding-left: 38px; }
+}

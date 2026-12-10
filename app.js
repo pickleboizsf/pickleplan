@@ -27,6 +27,7 @@
   let comments = [];            // [{ id, time, poll, option, name, text }]
   let incomingComments = null;  // comments from the latest server reply (null if the script predates comments)
   let pending = 0;
+  let favsOpen = false;          // keep the favorites bar open across refreshes
   let lastSync = null;
   let pollTimer = null;
 
@@ -359,11 +360,26 @@
       ? `<span>🏓 You've weighed in on all ${HOUSES.length} houses.</span>`
       : `<span>You've voted on ${done} of ${HOUSES.length}</span><span class="progress-bar"><i style="width:${pct}%"></i></span>`;
 
-    const top = ranked[0];
-    $("houses-frontrunner").innerHTML = top && top.t.yes.length
-      ? `<span class="trophy">🏠</span>
-         <div><div class="fr-label">Current favorite</div><div class="fr-date fr-house">${esc(top.h.title)}</div></div>
-         <div class="fr-tally">✓ ${top.t.yes.length} in · 🤷 ${top.t.maybe.length} maybe · ✗ ${top.t.no.length} out · ${top.t.unk.length} waiting</div>`
+    // collapsible "current favorites" bar: top 5 houses with at least one ✓ or 🤷
+    const favs = ranked.filter((r) => r.t.yes.length + r.t.maybe.length > 0).slice(0, 5);
+    $("houses-frontrunner").innerHTML = favs.length
+      ? `<details class="favs"${favsOpen ? " open" : ""}>
+          <summary><span class="trophy">🏆</span><span class="favs-label">Click here to see current favorites</span><span class="favs-caret" aria-hidden="true">▾</span></summary>
+          <ol class="favs-list">
+            ${favs.map((r, i) => `
+            <li>
+              <button class="fav-row" data-goto-house="${r.h.option}">
+                <span class="fav-rank">${i + 1}</span>
+                <img src="${esc(r.h.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='assets/pickle-slices.webp'">
+                <span class="fav-info">
+                  <span class="fav-title">${esc(r.h.title)}</span>
+                  <span class="fav-meta">📍 ${esc(r.h.town)}${r.h.price ? ` · ~$${Math.round(r.h.price / ROSTER.length)}/person` : ""}${r.h.hotTub ? " · ♨️" : ""}</span>
+                </span>
+                <span class="fav-tally"><span class="y">✓ ${r.t.yes.length}</span><span class="m">🤷 ${r.t.maybe.length}</span><span class="n">✗ ${r.t.no.length}</span></span>
+              </button>
+            </li>`).join("")}
+          </ol>
+        </details>`
       : "";
 
     // area sections (header + map) are built once so the maps survive the 20-second refresh;
@@ -745,6 +761,17 @@
     const vb = e.target.closest(".vote-btn");
     if (vb) { castVote(vb.dataset.poll || POLL, vb.dataset.option, vb.dataset.vote); return; }
 
+    const fav = e.target.closest("[data-goto-house]");
+    if (fav) {
+      const card = $("card-" + fav.dataset.gotoHouse);
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("flash");
+        setTimeout(() => card.classList.remove("flash"), 1400);
+      }
+      return;
+    }
+
     const del = e.target.closest(".c-del");
     if (del) { removeComment(del.dataset.id); return; }
 
@@ -780,6 +807,10 @@
     input.blur();
     postComment(form.dataset.poll, form.dataset.option, text);
   });
+
+  document.addEventListener("toggle", (e) => {
+    if (e.target.classList && e.target.classList.contains("favs")) favsOpen = e.target.open;
+  }, true);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && me && LIVE) refresh(true);
