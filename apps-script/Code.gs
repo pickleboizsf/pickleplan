@@ -14,6 +14,8 @@
 const PASSWORD = String(PropertiesService.getScriptProperties().getProperty('PASSWORD') || '').trim().toLowerCase();
 const ROSTER = ['Alex', 'Amos', 'Blake', 'Eric', 'Ned', 'Sam', 'Yusuf'];
 const SHEET_NAME = 'votes';
+const COMMENT_SHEET = 'comments';
+const MAX_COMMENT = 500;
 const VALID_VOTES = ['yes', 'maybe', 'no', ''];
 
 function doGet() {
@@ -33,7 +35,30 @@ function doPost(e) {
   }
 
   if (req.action === 'login' || req.action === 'list') {
-    return out({ ok: true, votes: readVotes() });
+    return out({ ok: true, votes: readVotes(), comments: readComments() });
+  }
+
+  if (req.action === 'comment' || req.action === 'delete_comment') {
+    const name = String(req.name || '');
+    if (ROSTER.indexOf(name) === -1) return out({ ok: false, error: 'Unknown name' });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      if (req.action === 'comment') {
+        const poll = String(req.poll || '');
+        const option = String(req.option || '');
+        const text = String(req.text || '').trim().slice(0, MAX_COMMENT);
+        const idPattern = /^[A-Za-z0-9_-]{1,60}$/;
+        if (!idPattern.test(poll) || !idPattern.test(option)) return out({ ok: false, error: 'Bad poll/option' });
+        if (!text) return out({ ok: false, error: 'Empty comment' });
+        getCommentSheet().appendRow([new Date(), poll, option, name, text, Utilities.getUuid()]);
+      } else {
+        deleteComment(String(req.id || ''), name); // you can only delete your own
+      }
+    } finally {
+      lock.releaseLock();
+    }
+    return out({ ok: true, votes: readVotes(), comments: readComments() });
   }
 
   if (req.action === 'vote') {
@@ -54,7 +79,7 @@ function doPost(e) {
     } finally {
       lock.releaseLock();
     }
-    return out({ ok: true, votes: readVotes() });
+    return out({ ok: true, votes: readVotes(), comments: readComments() });
   }
 
   return out({ ok: false, error: 'Unknown action' });
@@ -105,4 +130,43 @@ function upsertVote(poll, option, name, vote) {
 function out(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getCommentSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(COMMENT_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(COMMENT_SHEET);
+    sh.appendRow(['time', 'poll', 'option', 'name', 'text', 'id']);
+    sh.setFrozenRows(1);
+    sh.getRange('B:F').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readComments() {
+  const sh = getCommentSheet();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 6).getValues()
+    .filter(function (r) { return r[4] && r[5]; })
+    .map(function (r) {
+      return {
+        time: r[0] instanceof Date ? r[0].toISOString() : String(r[0]),
+        poll: String(r[1]), option: String(r[2]), name: String(r[3]), text: String(r[4]), id: String(r[5])
+      };
+    });
+}
+
+function deleteComment(id, name) {
+  const sh = getCommentSheet();
+  const last = sh.getLastRow();
+  if (!id || last < 2) return;
+  const rows = sh.getRange(2, 4, last - 1, 3).getValues(); // name, text, id
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][2]) === id && String(rows[i][0]) === name) {
+      sh.deleteRow(i + 2);
+      return;
+    }
+  }
 }

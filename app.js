@@ -9,17 +9,23 @@
   const HOUSES = (CFG.HOUSES || []).map((h) => ({ ...h, option: "house-" + h.id }));
   const ME_KEY = "pickleplan-me";
   const DEMO_KEY = "pickleplan-demo-votes";
-  const CACHE_KEY = "pickleplan-cache-votes"; // last votes seen, so the page draws instantly
+  const CACHE_KEY = "pickleplan-cache-votes";
+  const CACHE_COMMENTS = "pickleplan-cache-comments";
+  const DEMO_COMMENTS = "pickleplan-demo-comments"; // last votes seen, so the page draws instantly
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const MON_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
   const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
   const ICON_MAYBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 8.4a3.6 3.6 0 1 1 5.2 3.3c-1.1.6-1.8 1.4-1.8 2.6v.6"/><circle cx="12" cy="19.3" r=".6" fill="currentColor" stroke-width="2.4"/></svg>';
+  const ICON_SHRUG = '<span class="shrug" aria-hidden="true">🤷</span>';
+  const maybeSym = (poll) => (poll === HOUSE_POLL ? "🤷" : "?");
   const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
   // ---------- state ----------
   let me = loadMe();            // { name, password }
   let votes = [];               // [{ poll, option, name, vote }]
+  let comments = [];            // [{ id, time, poll, option, name, text }]
+  let incomingComments = null;  // comments from the latest server reply (null if the script predates comments)
   let pending = 0;
   let lastSync = null;
   let pollTimer = null;
@@ -121,8 +127,9 @@
   }
 
   async function fetchVotes() {
-    if (!LIVE) return demoVotes();
+    if (!LIVE) { incomingComments = demoComments(); return demoVotes(); }
     const data = await api({ action: "list", password: me.password });
+    incomingComments = data.comments || null;
     return data.votes;
   }
 
@@ -134,6 +141,7 @@
       return v;
     }
     const data = await api({ action: "vote", password: me.password, name: me.name, poll, option, vote });
+    incomingComments = data.comments || null;
     return data.votes;
   }
 
@@ -163,7 +171,120 @@
   }
 
   // ---------- rendering ----------
+  function applyComments() {
+    if (!incomingComments) return;
+    comments = incomingComments;
+    incomingComments = null;
+    if (LIVE) store(CACHE_COMMENTS, comments);
+  }
+
+  function demoComments() {
+    const c = load(DEMO_COMMENTS);
+    return Array.isArray(c) ? c : [];
+  }
+
+  async function sendComment(payload) {
+    if (!LIVE) {
+      let c = demoComments();
+      if (payload.action === "comment") {
+        c.push({ id: "demo-" + Date.now(), time: new Date().toISOString(), poll: payload.poll, option: payload.option, name: me.name, text: payload.text });
+      } else {
+        c = c.filter((x) => !(x.id === payload.id && x.name === me.name));
+      }
+      store(DEMO_COMMENTS, c);
+      return { votes: demoVotes(), comments: c };
+    }
+    try {
+      return await api({ ...payload, password: me.password, name: me.name });
+    } catch (err) {
+      if (/unknown action/i.test(err.message)) throw new Error("comments need the updated Google script");
+      throw err;
+    }
+  }
+
+  async function postComment(poll, option, text) {
+    text = text.trim().slice(0, 500);
+    if (!text) return;
+    comments = comments.concat({ id: "tmp-" + Date.now(), time: new Date().toISOString(), poll, option, name: me.name, text, pending: true });
+    render();
+    pending++;
+    try {
+      const data = await sendComment({ action: "comment", poll, option, text });
+      pending--;
+      if (pending === 0) { votes = data.votes; incomingComments = data.comments; applyComments(); lastSync = new Date(); render(); }
+    } catch (err) {
+      pending--;
+      comments = comments.filter((c) => !c.pending);
+      render();
+      toast("Comment didn't save: " + err.message, true);
+    }
+  }
+
+  async function removeComment(id) {
+    const before = comments;
+    comments = comments.filter((c) => c.id !== id);
+    render();
+    pending++;
+    try {
+      const data = await sendComment({ action: "delete_comment", id });
+      pending--;
+      if (pending === 0) { votes = data.votes; incomingComments = data.comments; applyComments(); render(); }
+    } catch (err) {
+      pending--;
+      comments = before;
+      render();
+      toast("Couldn't delete: " + err.message, true);
+    }
+  }
+
+  function timeAgo(iso) {
+    const secs = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (!isFinite(secs) || secs < 60) return "just now";
+    if (secs < 3600) return Math.floor(secs / 60) + "m";
+    if (secs < 86400) return Math.floor(secs / 3600) + "h";
+    if (secs < 86400 * 7) return Math.floor(secs / 86400) + "d";
+    return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+
+  function commentsBlock(poll, option) {
+    const list = comments
+      .filter((c) => c.poll === poll && c.option === option)
+      .sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    const items = list.map((c) => `
+          <div class="comment${c.pending ? " sending" : ""}">
+            <div class="c-head"><span class="c-name">${esc(c.name)}</span><span class="c-time">${c.pending ? "sending…" : timeAgo(c.time)}</span>
+              ${c.name === me.name && !c.pending ? `<button class="c-del" data-id="${esc(c.id)}" aria-label="Delete your comment">✕</button>` : ""}</div>
+            <p class="c-text">${esc(c.text)}</p>
+          </div>`).join("");
+    const key = poll + "|" + option;
+    return `
+          <div class="comments">
+            <div class="c-label">💬 ${list.length ? list.length + " comment" + (list.length > 1 ? "s" : "") : "Comments"}</div>
+            ${items}
+            <form class="comment-form" data-poll="${poll}" data-option="${option}">
+              <input class="comment-input" data-key="${esc(key)}" maxlength="500" placeholder="Add a comment…" aria-label="Add a comment" autocomplete="off">
+              <button type="submit" class="c-post">Post</button>
+            </form>
+          </div>`;
+  }
+
   function render() {
+    // keep anything half-typed in comment boxes (and the cursor) across re-renders
+    const drafts = {};
+    document.querySelectorAll(".comment-input").forEach((el) => { if (el.value) drafts[el.dataset.key] = el.value; });
+    const active = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("comment-input")
+      ? { key: document.activeElement.dataset.key, start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd } : null;
+    renderAll();
+    document.querySelectorAll(".comment-input").forEach((el) => {
+      if (drafts[el.dataset.key]) el.value = drafts[el.dataset.key];
+      if (active && el.dataset.key === active.key) {
+        el.focus({ preventScroll: true });
+        try { el.setSelectionRange(active.start, active.end); } catch (e) {}
+      }
+    });
+  }
+
+  function renderAll() {
     const idx = indexVotes();
     renderProgress(idx);
     renderFrontrunner(idx);
@@ -210,13 +331,13 @@
     const btn = (kind, icon, aria) =>
       `<button class="vote-btn ${kind} ${mine === kind ? "on" : ""}" data-poll="${poll}" data-option="${option}" data-vote="${kind}"
         aria-pressed="${mine === kind}" aria-label="${aria} ${esc(label)}">${icon}</button>`;
-    return `<div class="vote-row">${btn("yes", ICON_CHECK, "Yes to")}${btn("maybe", ICON_MAYBE, "Maybe to")}${btn("no", ICON_X, "No to")}</div>`;
+    return `<div class="vote-row">${btn("yes", ICON_CHECK, "Yes to")}${btn("maybe", poll === HOUSE_POLL ? ICON_SHRUG : ICON_MAYBE, "Maybe to")}${btn("no", ICON_X, "No to")}</div>`;
   }
 
-  function tallyBlock(t, labels) {
+  function tallyBlock(t, labels, poll = POLL) {
     return `
           <div><div class="tally-bar">${segments(t)}</div></div>
-          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="m">? ${t.maybe.length}</span><span class="n">✗ ${t.no.length}</span><span class="u">${t.unk.length} waiting</span></div>
+          <div class="tally-nums"><span class="y">✓ ${t.yes.length}</span><span class="m">${maybeSym(poll)} ${t.maybe.length}</span><span class="n">✗ ${t.no.length}</span><span class="u">${t.unk.length} waiting</span></div>
           <div class="who">
             ${t.yes.length ? `<div class="who-row"><span class="who-label">${labels[0]}</span>${pills(t.yes, "y")}</div>` : ""}
             ${t.maybe.length ? `<div class="who-row"><span class="who-label">Maybe</span>${pills(t.maybe, "m")}</div>` : ""}
@@ -242,7 +363,7 @@
     $("houses-frontrunner").innerHTML = top && top.t.yes.length
       ? `<span class="trophy">🏠</span>
          <div><div class="fr-label">Current favorite</div><div class="fr-date fr-house">${esc(top.h.title)}</div></div>
-         <div class="fr-tally">✓ ${top.t.yes.length} in · ? ${top.t.maybe.length} maybe · ✗ ${top.t.no.length} out · ${top.t.unk.length} waiting</div>`
+         <div class="fr-tally">✓ ${top.t.yes.length} in · 🤷 ${top.t.maybe.length} maybe · ✗ ${top.t.no.length} out · ${top.t.unk.length} waiting</div>`
       : "";
 
     // group cards by area, areas in the order they first appear in config
@@ -258,17 +379,19 @@
             <img src="${esc(h.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer"
               onerror="this.onerror=null;this.src='assets/pickle-slices.webp'">
             <span class="house-rating">★ ${h.rating.toFixed(2)} <small>(${h.reviews})</small></span>
-            ${mine ? `<span class="house-mine ${mine}">${{ yes: "✓ You're in", maybe: "? Maybe", no: "✗ Pass" }[mine]}</span>` : ""}
+            ${mine ? `<span class="house-mine ${mine}">${{ yes: "✓ You're in", maybe: "🤷 Maybe", no: "✗ Pass" }[mine]}</span>` : ""}
           </a>
           <div class="card-body">
             <div>
               <h4 class="house-title">${esc(h.title)}</h4>
+              <div class="amen ${h.hotTub ? "yes" : "no"}">${h.hotTub ? "♨️ Hot tub" : "🚫 No hot tub"}</div>
               ${h.price ? `<div class="house-price"><strong>$${h.price.toLocaleString()}</strong>${h.wasPrice ? ` <s class="was">$${h.wasPrice.toLocaleString()}</s>` : ""} total · <strong>~$${Math.round(h.price / ROSTER.length)}</strong>/person</div>` : ""}
               <div class="house-meta">📍 ${esc(h.town)} · 👥 ${h.guests} · 🛏 ${h.bedrooms} BR · 🛁 ${h.baths} BA</div>
               <a class="house-link" href="${esc(h.url)}" target="_blank" rel="noopener">See it on Airbnb ↗</a>
             </div>
             ${voteButtons(HOUSE_POLL, h.option, mine, h.title)}
-            ${tallyBlock(t, ["Into it", "Pass"])}
+            ${tallyBlock(t, ["Into it", "Pass"], HOUSE_POLL)}
+            ${commentsBlock(HOUSE_POLL, h.option)}
           </div>
         </article>`;
       }).join("");
@@ -291,6 +414,7 @@
         <div class="card-body">
           ${voteButtons(POLL, w.option, mine, w.label)}
           ${tallyBlock(t, ["Can go", "Can't go"])}
+          ${commentsBlock(POLL, w.option)}
         </div>
       </article>`;
     }).join("");
@@ -406,6 +530,7 @@
       const v = await fetchVotes();
       if (pending > 0) return; // a vote started while we were fetching; its response wins
       votes = v;
+      applyComments();
       lastSync = new Date();
       if (LIVE) store(CACHE_KEY, v);
       render();
@@ -429,7 +554,7 @@
     try {
       const v = await sendVote(poll, option, next);
       pending--;
-      if (pending === 0) { votes = v; lastSync = new Date(); if (LIVE) store(CACHE_KEY, v); render(); }
+      if (pending === 0) { votes = v; applyComments(); lastSync = new Date(); if (LIVE) store(CACHE_KEY, v); render(); }
       if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
     } catch (err) {
       pending--;
@@ -452,6 +577,8 @@
     if (LIVE && !votes.length) {
       const cached = load(CACHE_KEY);
       if (Array.isArray(cached)) votes = cached; // show last-known votes right away, then refresh
+      const cachedC = load(CACHE_COMMENTS);
+      if (Array.isArray(cachedC)) comments = cachedC;
     }
     render();
     refresh();
@@ -502,6 +629,8 @@
       if (LIVE) {
         const data = await api({ action: "login", password });
         votes = data.votes;
+        incomingComments = data.comments || null;
+        applyComments();
         lastSync = new Date();
         store(CACHE_KEY, votes);
       }
@@ -523,6 +652,9 @@
     const vb = e.target.closest(".vote-btn");
     if (vb) { castVote(vb.dataset.poll || POLL, vb.dataset.option, vb.dataset.vote); return; }
 
+    const del = e.target.closest(".c-del");
+    if (del) { removeComment(del.dataset.id); return; }
+
     const go = e.target.closest("[data-goto]");
     if (go) {
       const card = $("card-" + go.dataset.goto);
@@ -543,6 +675,17 @@
         $("panel-" + t.dataset.tab).hidden = !on;
       });
     }
+  });
+
+  document.addEventListener("submit", (e) => {
+    const form = e.target.closest(".comment-form");
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector(".comment-input");
+    const text = input.value;
+    input.value = "";
+    input.blur();
+    postComment(form.dataset.poll, form.dataset.option, text);
   });
 
   document.addEventListener("visibilitychange", () => {
