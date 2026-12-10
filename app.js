@@ -427,7 +427,7 @@
     });
   }
 
-  // ---------- area maps (Leaflet + CARTO tiles, loaded only when a map scrolls into view) ----------
+  // ---------- area maps (Leaflet + OpenStreetMap tiles, loaded only when a map scrolls into view) ----------
   let leafletPromise = null;
   function loadLeaflet() {
     if (window.L) return Promise.resolve();
@@ -456,9 +456,9 @@
       zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false,
       doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false,
     });
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd", maxZoom: 12,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 12,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
     }).addTo(map);
     const pts = towns.map((t) => T[t]);
     const midLng = towns.reduce((sum, t) => sum + T[t][1], 0) / towns.length;
