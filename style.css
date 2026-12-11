@@ -666,3 +666,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
   .fav-row { flex-wrap: wrap; }
   .fav-tally { width: 100%; padding-left: 38px; }
 }
+
+/* ============ ACTIVITY CHIPS ============ */
+.amen-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px; }
+.amen-row .amen { margin: 0; }
+.fun { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: #eef2e3; color: var(--court); }
+.fun small { font-weight: 700; color: var(--muted); }
+.fun.star { background: var(--ball); color: var(--ink); }

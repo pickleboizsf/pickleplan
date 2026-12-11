@@ -6,6 +6,17 @@
   const ROSTER = CFG.ROSTER;
   const POLL = "dates";
   const HOUSE_POLL = "houses";
+  const FUN = {
+    pickleball: "🥒 Pickleball", pool: "🏊 Pool", pooltable: "🎱 Pool table", pingpong: "🏓 Ping pong", foosball: "⚽ Foosball",
+    game: "🕹️ Game room", hiking: "🥾 Trails", beach: "🏖️ Beach access", water: "🛶 Kayak / boat", firepit: "🔥 Fire pit",
+    sauna: "🧖 Sauna", golf: "⛳ Putting green",
+  };
+  const FUN_ORDER = Object.keys(FUN);
+  function funChips(h) {
+    const items = (h.fun || []).map((f) => { const [k, note] = f.split(":"); return { k, note }; })
+      .filter((x) => FUN[x.k]).sort((a, b) => FUN_ORDER.indexOf(a.k) - FUN_ORDER.indexOf(b.k));
+    return items.map((x) => `<span class="fun${x.k === "pickleball" ? " star" : ""}">${FUN[x.k]}${x.note ? ` <small>(${esc(x.note)})</small>` : ""}</span>`).join("");
+  }
   const HOUSES = (CFG.HOUSES || []).map((h) => ({ ...h, option: "house-" + h.id }));
   const ME_KEY = "pickleplan-me";
   const DEMO_KEY = "pickleplan-demo-votes";
@@ -428,7 +439,7 @@
           <div class="card-body">
             <div>
               <h4 class="house-title">${esc(h.title)}</h4>
-              <div class="amen ${h.hotTub ? "yes" : "no"}">${h.hotTub ? "♨️ Hot tub" : "🚫 No hot tub"}</div>
+              <div class="amen-row"><span class="amen ${h.hotTub ? "yes" : "no"}">${h.hotTub ? "♨️ Hot tub" : "🚫 No hot tub"}</span>${funChips(h)}</div>
               ${h.price ? `<div class="house-price"><strong>$${h.price.toLocaleString()}</strong>${h.wasPrice ? ` <s class="was">$${h.wasPrice.toLocaleString()}</s>` : ""} total · <strong>~$${Math.round(h.price / ROSTER.length)}</strong>/person</div>
               <div class="per-night">$${Math.round(h.price / 2).toLocaleString()}/night${h.wasPrice ? ` <s>$${Math.round(h.wasPrice / 2).toLocaleString()}</s>` : ""}${h.wasPrice && h.source === "vrbo" ? " · member price" : ""}</div>` : ""}
               ${h.alsoOn ? `<div class="also-on">Also on <a href="${esc(h.alsoOn.url)}" target="_blank" rel="noopener">${esc(h.alsoOn.site)} for $${h.alsoOn.price.toLocaleString()}</a>${h.alsoOn.price < h.price ? ` <span class="cheaper">$${(h.price - h.alsoOn.price).toLocaleString()} cheaper</span>` : ""}</div>` : ""}
